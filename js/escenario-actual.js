@@ -213,8 +213,57 @@ const mats = {
     pvcStrip: new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.42, roughness: 0.1 }),
     windowGlass: new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.5, roughness: 0.08 }),
     screenGlow: new THREE.MeshBasicMaterial({ color: 0x10b981 }),
-    blackRubber: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 })
+    blackRubber: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 }),
+    alertRust: new THREE.MeshStandardMaterial({ color: 0xA8432A, emissive: 0xA8432A, emissiveIntensity: 0.5, roughness: 0.45, metalness: 0.15 }),
+    hmiFrame: new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.55, metalness: 0.35 })
 };
+
+// ==========================================
+// 4b. PANTALLAS HMI CON DATOS EN VIVO (fondo sólido, sin degradados)
+// ==========================================
+const liveScreens = [];
+
+function createHMIScreenMaterial(w, h) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    const mat = new THREE.MeshBasicMaterial({ map: tex });
+    return { canvas, ctx, tex, mat };
+}
+
+// Dibuja una pantalla tipo HMI industrial: fondo sólido oscuro, borde fino, texto plano
+function paintHMIScreen(screen, lines) {
+    const { ctx, canvas } = screen;
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = '#1b2430';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(201, 198, 189, 0.4)';
+    ctx.lineWidth = Math.max(2, w * 0.015);
+    ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    lines.forEach(ln => {
+        ctx.fillStyle = ln.color;
+        ctx.font = ln.font;
+        ctx.fillText(ln.text, w * (ln.x !== undefined ? ln.x : 0.09), ln.y);
+    });
+    screen.tex.needsUpdate = true;
+}
+
+function registerLiveScreen(updateFn, periodSec) {
+    liveScreens.push({ updateFn, periodSec, nextAt: Math.random() * periodSec });
+}
+
+function tickLiveScreens(elapsed) {
+    liveScreens.forEach(s => {
+        if (elapsed >= s.nextAt) {
+            s.updateFn();
+            s.nextAt = elapsed + s.periodSec * (0.85 + Math.random() * 0.3);
+        }
+    });
+}
 
 // ==========================================
 // 5. ARQUITECTURA DE LA NAVE (22m × 14m)
@@ -361,6 +410,14 @@ const hazardMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.7), mats.hazard
 hazardMesh.rotation.x = -Math.PI / 2;
 hazardMesh.position.set(5.0, 0.005, -1.65);
 facility.add(hazardMesh);
+
+// Marco de alerta pulsante (rojo-ladrillo apagado) alrededor de la zona de cuello de botella
+const hazardOutlineGeo = new THREE.EdgesGeometry(new THREE.PlaneGeometry(3.52, 2.82));
+const hazardOutlineMat = new THREE.LineBasicMaterial({ color: 0xA8432A, transparent: true, opacity: 0.55 });
+const hazardOutline = new THREE.LineSegments(hazardOutlineGeo, hazardOutlineMat);
+hazardOutline.rotation.x = -Math.PI / 2;
+hazardOutline.position.set(5.0, 0.03, -1.65);
+facility.add(hazardOutline);
 
 // Extintores contra incendios PQS en muros con placa roja de seguridad
 function addWallExtinguisher(x, z, rotY) {
@@ -703,6 +760,27 @@ const floorDrain = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.01, 0.35), mats.
 floorDrain.position.set(-5.0, 0.005, -4.0);
 stationN2.add(floorDrain);
 
+// Caja de control del túnel con pantalla de datos (T°, presión)
+const tunnelCtrlBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.16), mats.hmiFrame);
+tunnelCtrlBox.position.set(-8.3, 1.9, -3.9);
+stationN2.add(tunnelCtrlBox);
+const tunnelScreenHMI = createHMIScreenMaterial(220, 140);
+const tunnelScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), tunnelScreenHMI.mat);
+tunnelScreen.position.set(-8.3, 1.96, -3.815);
+stationN2.add(tunnelScreen);
+function updateTunnelScreen() {
+    const temp = (38 + Math.random() * 6).toFixed(0);
+    const pres = (1.8 + Math.random() * 0.6).toFixed(1);
+    paintHMIScreen(tunnelScreenHMI, [
+        { text: 'TÚNEL N2', color: '#8b92a0', font: '13px Arial', x: 0.1, y: 26 },
+        { text: temp + ' °C', color: '#ECEAE4', font: 'bold 26px Arial', x: 0.1, y: 68 },
+        { text: pres + ' bar', color: '#ECEAE4', font: '20px Arial', x: 0.1, y: 100 },
+        { text: 'FLUJO LENTO', color: '#A8432A', font: '12px Arial', x: 0.1, y: 124 }
+    ]);
+}
+updateTunnelScreen();
+registerLiveScreen(updateTunnelScreen, 2.6);
+
 // Mesa de entrada y mesa de rodillos a la salida + PATAS
 const inTableN2 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.85), mats.stainless);
 inTableN2.position.set(-9.3, 0.86, -4.6);
@@ -838,9 +916,20 @@ const scaleIndicator = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), m
 scaleIndicator.position.set(0, 1.36, -0.45);
 floorScale.add(scaleIndicator);
 
-const scaleScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.11), mats.screenGlow);
+const scaleScreenHMI = createHMIScreenMaterial(220, 110);
+const scaleScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.11), scaleScreenHMI.mat);
 scaleScreen.position.set(0, 1.36, -0.408);
 floorScale.add(scaleScreen);
+function updateScaleScreen() {
+    const peso = (17.5 + Math.random() * 8.0).toFixed(1);
+    paintHMIScreen(scaleScreenHMI, [
+        { text: 'PESO', color: '#8b92a0', font: '14px Arial', x: 0.1, y: 28 },
+        { text: peso + ' kg', color: '#ECEAE4', font: 'bold 32px Arial', x: 0.1, y: 72 },
+        { text: 'EN ESPERA', color: '#A8432A', font: '12px Arial', x: 0.1, y: 98 }
+    ]);
+}
+updateScaleScreen();
+registerLiveScreen(updateScaleScreen, 2.2);
 
 floorScale.position.set(6.8, 0, -4.7);
 scene.add(floorScale);
@@ -1121,8 +1210,58 @@ safetySign.add(safetyPanelBack);
 const safetyPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 8), mats.palletJackYellow);
 safetyPole.position.set(0, 1.1, -0.01);
 safetySign.add(safetyPole);
+
+// Baliza de alerta (roja-ladrillo, pulso de intensidad) en la punta del poste
+const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.08, 12), mats.hmiFrame);
+beaconBase.position.set(0, 2.26, -0.01);
+safetySign.add(beaconBase);
+const alertBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), mats.alertRust);
+alertBeacon.position.set(0, 2.36, -0.01);
+safetySign.add(alertBeacon);
+
 safetySign.position.set(3.3, 0, -1.65);
 scene.add(safetySign);
+
+// Cartel adicional "CUELLO DE BOTELLA" junto a la balanza/tolva N3
+function createBottleneckSign() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ECEAE4';
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = '#A8432A';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, 502, 246);
+
+    ctx.fillStyle = '#A8432A';
+    ctx.font = 'bold 40px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('CUELLO DE BOTELLA', 256, 108);
+
+    ctx.fillStyle = '#1B1F24';
+    ctx.font = '22px Arial';
+    ctx.fillText('Estación N3 — Dosificador de 1 boquilla', 256, 150);
+    ctx.font = '20px Arial';
+    ctx.fillText('Acumulación de WIP en espera', 256, 182);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    return new THREE.MeshBasicMaterial({ map: tex });
+}
+const bottleneckSign = new THREE.Group();
+const bnPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), createBottleneckSign());
+bnPanel.position.set(0, 1.75, 0);
+bottleneckSign.add(bnPanel);
+const bnPanelBack = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), createBottleneckSign());
+bnPanelBack.position.set(0, 1.75, -0.02);
+bnPanelBack.rotation.y = Math.PI;
+bottleneckSign.add(bnPanelBack);
+const bnPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 8), mats.hmiFrame);
+bnPole.position.set(0, 1.05, -0.01);
+bottleneckSign.add(bnPole);
+bottleneckSign.position.set(6.7, 0, -3.5);
+scene.add(bottleneckSign);
 
 // Texto en el piso de la zona achurada "ZONA WIP"
 function createFloorLabel(text, w, h) {
@@ -1386,6 +1525,13 @@ function animate() {
     cartWorker.mesh.position.x = -1.3 + cartOffset;
 
     // THREE.Sprite se orienta automáticamente hacia la cámara (billboard nativo)
+
+    // Pulso suave de alerta (baliza y marco de la zona de cuello de botella)
+    const alertPulse = 0.35 + Math.sin(elapsed * 2.6) * 0.25;
+    mats.alertRust.emissiveIntensity = 0.5 + alertPulse;
+    hazardOutlineMat.opacity = 0.3 + alertPulse * 0.5;
+
+    tickLiveScreens(elapsed);
 
     if (isTransitioning) {
         camera.position.lerp(targetCamPos, 0.038);

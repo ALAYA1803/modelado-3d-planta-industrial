@@ -182,8 +182,57 @@ const mats = {
     pvcStrip: new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.42, roughness: 0.1 }),
     windowGlass: new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.5, roughness: 0.08 }),
     screenGlow: new THREE.MeshBasicMaterial({ color: 0x10b981 }),
-    blackRubber: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 })
+    blackRubber: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 }),
+    okGreen: new THREE.MeshStandardMaterial({ color: 0x2F6B4A, emissive: 0x2F6B4A, emissiveIntensity: 0.55, roughness: 0.45, metalness: 0.15 }),
+    hmiFrame: new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.55, metalness: 0.35 })
 };
+
+// ==========================================
+// 4b. PANTALLAS HMI CON DATOS EN VIVO (fondo sólido, sin degradados)
+// ==========================================
+const liveScreens = [];
+
+function createHMIScreenMaterial(w, h) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    const mat = new THREE.MeshBasicMaterial({ map: tex });
+    return { canvas, ctx, tex, mat };
+}
+
+// Dibuja una pantalla tipo HMI industrial: fondo sólido oscuro, borde fino, texto plano
+function paintHMIScreen(screen, lines) {
+    const { ctx, canvas } = screen;
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = '#1b2430';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(201, 198, 189, 0.4)';
+    ctx.lineWidth = Math.max(2, w * 0.015);
+    ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    lines.forEach(ln => {
+        ctx.fillStyle = ln.color;
+        ctx.font = ln.font;
+        ctx.fillText(ln.text, w * (ln.x !== undefined ? ln.x : 0.09), ln.y);
+    });
+    screen.tex.needsUpdate = true;
+}
+
+function registerLiveScreen(updateFn, periodSec) {
+    liveScreens.push({ updateFn, periodSec, nextAt: Math.random() * periodSec });
+}
+
+function tickLiveScreens(elapsed) {
+    liveScreens.forEach(s => {
+        if (elapsed >= s.nextAt) {
+            s.updateFn();
+            s.nextAt = elapsed + s.periodSec * (0.85 + Math.random() * 0.3);
+        }
+    });
+}
 
 // ==========================================
 // 5. ARQUITECTURA DE LA NAVE (22m × 14m)
@@ -611,9 +660,23 @@ tunnelGroup.add(floorGrate);
 const ctrlBox = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.45, 0.18), mats.stainless);
 ctrlBox.position.set(-2.35, 1.35, 0.65);
 tunnelGroup.add(ctrlBox);
-const ctrlScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), mats.screenGlow);
+const ctrlScreenHMI = createHMIScreenMaterial(220, 140);
+const ctrlScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), ctrlScreenHMI.mat);
 ctrlScreen.position.set(-2.35, 1.42, 0.745);
 tunnelGroup.add(ctrlScreen);
+function updateCtrlScreen() {
+    const temp = (41 + Math.random() * 3).toFixed(0);
+    const pres = (2.2 + Math.random() * 0.2).toFixed(1);
+    const flujo = (14 + Math.random() * 1.5).toFixed(1);
+    paintHMIScreen(ctrlScreenHMI, [
+        { text: 'TÚNEL N2', color: '#8b92a0', font: '13px Arial', x: 0.1, y: 26 },
+        { text: temp + ' °C', color: '#ECEAE4', font: 'bold 24px Arial', x: 0.1, y: 64 },
+        { text: pres + ' bar · ' + flujo + ' L/min', color: '#ECEAE4', font: '15px Arial', x: 0.1, y: 92 },
+        { text: 'ESTABLE', color: '#2F6B4A', font: '12px Arial', x: 0.1, y: 124 }
+    ]);
+}
+updateCtrlScreen();
+registerLiveScreen(updateCtrlScreen, 2.4);
 
 tunnelGroup.position.set(-1.55, 0, 0);
 scene.add(tunnelGroup);
@@ -651,9 +714,20 @@ scene.add(cwPost);
 const cwHead = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.10), mats.stainlessDark);
 cwHead.position.set(1.3, 1.72, -0.48);
 scene.add(cwHead);
-const cwDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.14), mats.screenGlow);
+const cwDisplayHMI = createHMIScreenMaterial(280, 140);
+const cwDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.14), cwDisplayHMI.mat);
 cwDisplay.position.set(1.3, 1.72, -0.428);
 scene.add(cwDisplay);
+function updateCwDisplay() {
+    const peso = (19.6 + Math.random() * 0.8).toFixed(2);
+    paintHMIScreen(cwDisplayHMI, [
+        { text: 'PESO NETO', color: '#8b92a0', font: '13px Arial', x: 0.08, y: 30 },
+        { text: peso + ' kg', color: '#ECEAE4', font: 'bold 30px Arial', x: 0.08, y: 76 },
+        { text: 'OK', color: '#2F6B4A', font: 'bold 18px Arial', x: 0.08, y: 118 }
+    ]);
+}
+updateCwDisplay();
+registerLiveScreen(updateCwDisplay, 1.8);
 
 // --- FAJA TRANSPORTADORA 2 (N2 -> N3, 2.2m) ---
 createDetailedConveyor(3.0, 0, 2.2, 0.70, false);
@@ -735,6 +809,54 @@ stationN3.add(manifoldN3);
 
 scene.add(stationN3);
 
+// Baliza verde estable (flujo continuo, sin cuellos de botella) + cartel informativo
+const flowSign = new THREE.Group();
+const flowBeaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.08, 12), mats.hmiFrame);
+flowBeaconBase.position.set(0, 2.26, -0.01);
+flowSign.add(flowBeaconBase);
+const flowBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), mats.okGreen);
+flowBeacon.position.set(0, 2.36, -0.01);
+flowSign.add(flowBeacon);
+
+function createFlowSign() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ECEAE4';
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = '#2F6B4A';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, 502, 246);
+
+    ctx.fillStyle = '#2F6B4A';
+    ctx.font = 'bold 36px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('FLUJO CONTINUO', 256, 108);
+
+    ctx.fillStyle = '#1B1F24';
+    ctx.font = '21px Arial';
+    ctx.fillText('Sin cuellos de botella', 256, 150);
+    ctx.font = '20px Arial';
+    ctx.fillText('Dosificador de doble boquilla', 256, 182);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    return new THREE.MeshBasicMaterial({ map: tex });
+}
+const flowPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), createFlowSign());
+flowPanel.position.set(0, 1.75, 0);
+flowSign.add(flowPanel);
+const flowPanelBack = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), createFlowSign());
+flowPanelBack.position.set(0, 1.75, -0.02);
+flowPanelBack.rotation.y = Math.PI;
+flowSign.add(flowPanelBack);
+const flowPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 8), mats.hmiFrame);
+flowPole.position.set(0, 1.05, -0.01);
+flowSign.add(flowPole);
+flowSign.position.set(5.45, 0, -1.55);
+scene.add(flowSign);
+
 // Estantería lateral de envases vacíos e insumos (Z = -1.22)
 const rackGroup = new THREE.Group();
 [0.25, 0.85, 1.45].forEach((ry, idx) => {
@@ -787,9 +909,23 @@ sealerHead.position.set(9.7, 1.26, 0);
 sealerHead.castShadow = true;
 stationN4.add(sealerHead);
 
-const sealerScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.14), mats.screenGlow);
+const sealerScreenHMI = createHMIScreenMaterial(320, 140);
+const sealerScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.14), sealerScreenHMI.mat);
 sealerScreen.position.set(9.7, 1.32, 0.215);
 stationN4.add(sealerScreen);
+let sealedUnits = 1280;
+function updateSealerScreen() {
+    sealedUnits += Math.round(6 + Math.random() * 6);
+    const temp = (176 + Math.random() * 4).toFixed(0);
+    paintHMIScreen(sealerScreenHMI, [
+        { text: 'SELLADO CONTINUO', color: '#8b92a0', font: '13px Arial', x: 0.07, y: 28 },
+        { text: temp + ' °C', color: '#ECEAE4', font: 'bold 24px Arial', x: 0.07, y: 66 },
+        { text: sealedUnits + ' u. selladas', color: '#ECEAE4', font: '16px Arial', x: 0.07, y: 96 },
+        { text: 'EN RITMO', color: '#2F6B4A', font: '12px Arial', x: 0.07, y: 122 }
+    ]);
+}
+updateSealerScreen();
+registerLiveScreen(updateSealerScreen, 2.0);
 
 scene.add(stationN4);
 
@@ -1064,6 +1200,8 @@ function animate() {
             jar.position.x = 6.05;
         }
     });
+
+    tickLiveScreens(elapsed);
 
     if (isTransitioning) {
         camera.position.lerp(targetCamPos, 0.045);
