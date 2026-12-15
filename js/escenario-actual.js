@@ -1199,67 +1199,137 @@ function createSafetyZoneSign() {
 // Panel señalético vertical junto a la zona achurada
 const safetySign = new THREE.Group();
 const safetyPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), createSafetyZoneSign());
-safetyPanel.position.set(0, 1.8, 0);
+safetyPanel.position.set(0, 1.8, 0.05);
 safetySign.add(safetyPanel);
 // Reverso
 const safetyPanelBack = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), createSafetyZoneSign());
-safetyPanelBack.position.set(0, 1.8, -0.02);
+safetyPanelBack.position.set(0, 1.8, -0.05);
 safetyPanelBack.rotation.y = Math.PI;
 safetySign.add(safetyPanelBack);
 // Poste
 const safetyPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 8), mats.palletJackYellow);
-safetyPole.position.set(0, 1.1, -0.01);
+safetyPole.position.set(0, 1.1, 0);
 safetySign.add(safetyPole);
 
 // Baliza de alerta (roja-ladrillo, pulso de intensidad) en la punta del poste
 const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.08, 12), mats.hmiFrame);
-beaconBase.position.set(0, 2.26, -0.01);
+beaconBase.position.set(0, 2.26, 0);
 safetySign.add(beaconBase);
 const alertBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), mats.alertRust);
-alertBeacon.position.set(0, 2.36, -0.01);
+alertBeacon.position.set(0, 2.36, 0);
 safetySign.add(alertBeacon);
 
 safetySign.position.set(3.3, 0, -1.65);
 scene.add(safetySign);
 
-// Cartel adicional "CUELLO DE BOTELLA" junto a la balanza/tolva N3
-function createBottleneckSign() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d');
+// Indicador de flujo (aro en el piso + baliza giratoria tipo sirena)
+// junto a la estación N3 — reemplaza el cartel de texto. mode: 'alert' | 'flow'.
+// Nota: se usa mezcla normal (no aditiva) para que el color se vea fiel sobre
+// el piso claro; la mezcla aditiva sumaba luz sobre el fondo y lo lavaba a blanco.
+function createFlowIndicator(color, radius, mode) {
+    const group = new THREE.Group();
 
-    ctx.fillStyle = '#ECEAE4';
-    ctx.fillRect(0, 0, 512, 256);
-    ctx.strokeStyle = '#A8432A';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(5, 5, 502, 246);
+    // Aro sólido en el piso — color real, saturado
+    // Material sin sombreado: muestra el hex exacto y no se apaga con la iluminación
+    const ringMat = new THREE.MeshBasicMaterial({
+        color: color, side: THREE.DoubleSide, toneMapped: false
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.06, 16, 56), ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.03;
+    group.add(ring);
 
-    ctx.fillStyle = '#A8432A';
-    ctx.font = 'bold 40px Arial';
-    ctx.textAlign = 'center';
-    ctx.fillText('CUELLO DE BOTELLA', 256, 108);
+    // Halo suave alrededor del aro (transparencia normal, no aditiva)
+    const haloMat = new THREE.MeshBasicMaterial({
+        color: color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false
+    });
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.17, 16, 56), haloMat);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 0.022;
+    group.add(halo);
 
-    ctx.fillStyle = '#1B1F24';
-    ctx.font = '22px Arial';
-    ctx.fillText('Estación N3 — Dosificador de 1 boquilla', 256, 150);
-    ctx.font = '20px Arial';
-    ctx.fillText('Acumulación de WIP en espera', 256, 182);
+    // Baliza tipo sirena: cuerpo + foco luminoso + luz real que proyecta un cono de color en el piso
+    const beaconBody = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.14, 16), mats.hmiFrame);
+    beaconBody.position.y = 0.32;
+    group.add(beaconBody);
+    const bulbMat = new THREE.MeshBasicMaterial({ color: color, toneMapped: false });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), bulbMat);
+    bulb.position.y = 0.42;
+    group.add(bulb);
 
-    const tex = new THREE.CanvasTexture(canvas);
-    return new THREE.MeshBasicMaterial({ map: tex });
+    const beamLight = new THREE.SpotLight(color, mode === 'alert' ? 2.4 : 1.0, 5.5, Math.PI / 7, 0.45, 1.4);
+    beamLight.position.set(0, 0.5, 0);
+    group.add(beamLight);
+    const beamTarget = new THREE.Object3D();
+    beamTarget.position.set(radius * 1.5, 0, 0);
+    group.add(beamTarget);
+    beamLight.target = beamTarget;
+
+    // Luz ambiental de apoyo — tiñe levemente el piso y máquinas cercanas
+    const light = new THREE.PointLight(color, 1.0, 6, 2);
+    light.position.y = 0.6;
+    group.add(light);
+
+    const baseColor = new THREE.Color(color);
+    const data = { ringMat, haloMat, bulbMat, beamLight, beamTarget, light, mode, radius, baseColor };
+
+    if (mode === 'alert') {
+        // Ondas de choque en el piso (color real, sin aditivo) — refuerzan la alerta sin texto
+        data.ripples = [];
+        const rippleGeo = new THREE.RingGeometry(0.85, 1.0, 48);
+        for (let i = 0; i < 3; i++) {
+            const m = new THREE.MeshBasicMaterial({
+                color: color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false
+            });
+            const mesh = new THREE.Mesh(rippleGeo, m);
+            mesh.rotation.x = -Math.PI / 2;
+            mesh.position.y = 0.02;
+            group.add(mesh);
+            data.ripples.push({ mesh: mesh, mat: m, phase: i / 3 });
+        }
+    }
+
+    group.userData = data;
+    return group;
 }
-const bottleneckSign = new THREE.Group();
-const bnPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), createBottleneckSign());
-bnPanel.position.set(0, 1.75, 0);
-bottleneckSign.add(bnPanel);
-const bnPanelBack = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), createBottleneckSign());
-bnPanelBack.position.set(0, 1.75, -0.02);
-bnPanelBack.rotation.y = Math.PI;
-bottleneckSign.add(bnPanelBack);
-const bnPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 8), mats.hmiFrame);
-bnPole.position.set(0, 1.05, -0.01);
-bottleneckSign.add(bnPole);
+
+// Actualiza el pulso, la baliza y las ondas del indicador cada frame
+function updateFlowIndicator(ind, elapsed) {
+    const d = ind.userData;
+    if (d.mode === 'alert') {
+        // Patrón de alarma: dos destellos cortos y una pausa — más urgente que un seno simple
+        const t = (elapsed * 1.15) % 2.4;
+        const beat = t < 1.4 ? Math.pow(Math.abs(Math.sin(t * Math.PI * 1.6)), 2) : 0;
+        const pulse = 0.2 + beat * 0.8;
+        d.ringMat.color.copy(d.baseColor).multiplyScalar(0.75 + pulse * 0.6);
+        d.haloMat.opacity = 0.45 + pulse * 0.4;
+        d.bulbMat.color.copy(d.baseColor).multiplyScalar(0.8 + pulse * 0.7);
+        d.light.intensity = 0.6 + pulse * 1.4;
+        d.beamLight.intensity = 1.5 + pulse * 3.0;
+
+        // Baliza giratoria: el cono de luz recorre el piso alrededor del anillo
+        const angle = elapsed * 2.3;
+        d.beamTarget.position.set(Math.cos(angle) * d.radius * 1.5, 0, Math.sin(angle) * d.radius * 1.5);
+
+        d.ripples.forEach(function (r) {
+            const phase = ((elapsed / 1.9) + r.phase) % 1;
+            const scale = d.radius * (1.0 + phase * 1.6);
+            r.mesh.scale.set(scale, scale, scale);
+            r.mat.opacity = (1 - phase) * 0.8;
+        });
+    } else {
+        const breathe = 0.5 + Math.sin(elapsed * 0.8) * 0.5;
+        d.ringMat.color.copy(d.baseColor).multiplyScalar(0.9 + breathe * 0.4);
+        d.haloMat.opacity = 0.55 + breathe * 0.25;
+        d.bulbMat.color.copy(d.baseColor).multiplyScalar(0.95 + breathe * 0.35);
+        d.light.intensity = 0.7 + breathe * 0.3;
+        d.beamLight.intensity = 0.8 + breathe * 0.25;
+        // Baliza fija apuntando hacia abajo — sin giro, transmite estabilidad
+        d.beamTarget.position.set(0, 0, 0.001);
+    }
+}
+
+const bottleneckSign = createFlowIndicator(0xA8432A, 0.9, 'alert');
 bottleneckSign.position.set(6.7, 0, -3.5);
 scene.add(bottleneckSign);
 
@@ -1407,11 +1477,11 @@ function createOEESign() {
 
 const oeeBoard = new THREE.Group();
 const oeePanel = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), createOEESign());
-oeePanel.position.set(0, 1.45, 0);
+oeePanel.position.set(0, 1.45, 0.05);
 oeeBoard.add(oeePanel);
 [-0.95, 0.95].forEach(px => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 8), mats.stainlessDark);
-    leg.position.set(px, 0.6, -0.02);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.85, 8), mats.stainlessDark);
+    leg.position.set(px, 0.425, 0);
     oeeBoard.add(leg);
 });
 oeeBoard.position.set(1.0, 0, 3.0);
@@ -1500,6 +1570,89 @@ window.addEventListener('resize', () => {
 // ==========================================
 const clock = new THREE.Clock();
 
+const HOVER_ACCENT = '#A8432A';
+
+// ==========================================
+// 12b. TARJETA INFORMATIVA AL PASAR EL MOUSE SOBRE LOS EQUIPOS
+// ==========================================
+const hoverTip = document.createElement('div');
+hoverTip.style.cssText = 'position:fixed;display:none;pointer-events:none;z-index:60;max-width:250px;padding:8px 11px;background:#ffffff;color:#1B1F24;border:1px solid #C9C6BD;border-left:3px solid ' + HOVER_ACCENT + ';box-shadow:0 2px 8px rgba(0,0,0,0.12);font-family:Inter,Arial,sans-serif;';
+hoverTip.innerHTML = '<div class="ht-title" style="font-size:12px;font-weight:600;margin-bottom:3px;"></div><div class="ht-text" style="font-size:11px;line-height:1.4;color:#4A5058;"></div>';
+document.body.appendChild(hoverTip);
+const hoverTipTitle = hoverTip.querySelector('.ht-title');
+const hoverTipText = hoverTip.querySelector('.ht-text');
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+let hoverActive = false;
+let hoverDragging = false;
+let hoverClientX = 0, hoverClientY = 0;
+let hoverFrame = 0;
+
+function tagHover(obj, title, text) {
+    obj.userData.tip = { title: title, text: text };
+}
+function findHoverTip(obj) {
+    while (obj) {
+        if (obj.userData && obj.userData.tip) return obj.userData.tip;
+        obj = obj.parent;
+    }
+    return null;
+}
+
+renderer.domElement.addEventListener('pointermove', e => {
+    const r = renderer.domElement.getBoundingClientRect();
+    pointerNDC.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    pointerNDC.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    hoverClientX = e.clientX;
+    hoverClientY = e.clientY;
+    hoverActive = true;
+});
+renderer.domElement.addEventListener('pointerdown', () => {
+    hoverDragging = true;
+    hoverTip.style.display = 'none';
+});
+window.addEventListener('pointerup', () => { hoverDragging = false; });
+renderer.domElement.addEventListener('pointerleave', () => {
+    hoverActive = false;
+    hoverTip.style.display = 'none';
+    renderer.domElement.style.cursor = '';
+});
+
+function updateHover() {
+    const hideTip = () => {
+        hoverTip.style.display = 'none';
+        renderer.domElement.style.cursor = '';
+    };
+    if (hoverDragging) { hideTip(); return; }
+    raycaster.setFromCamera(pointerNDC, camera);
+    // Solo cuenta el primer objeto visible: un equipo tapado por un muro no muestra tarjeta
+    const hits = raycaster.intersectObjects(scene.children, true);
+    const tip = hits.length ? findHoverTip(hits[0].object) : null;
+    if (!tip) { hideTip(); return; }
+
+    hoverTipTitle.textContent = tip.title;
+    hoverTipText.textContent = tip.text;
+    const flip = hoverClientX > window.innerWidth - 270;
+    hoverTip.style.left = (flip ? hoverClientX - 262 : hoverClientX + 16) + 'px';
+    hoverTip.style.top = (hoverClientY + 16) + 'px';
+    hoverTip.style.display = 'block';
+    renderer.domElement.style.cursor = 'pointer';
+}
+
+// Equipos y carteles con información (se agregan aquí, al final de la construcción de la escena)
+tagHover(tableN1, 'Mesa de selección N1', 'Recibe la fruta en jabas y separa la que no cumple. El descarte cae por las canaletas hacia los tachos.');
+tagHover(palletJack, 'Transpaleta hidráulica', 'Mueve las parihuelas con jabas entre la recepción N1 y el túnel de lavado.');
+tagHover(stationN2, 'Túnel de aspersión N2', 'Lava la fruta con aspersión de agua dosificada antes de pasar a la siguiente estación.');
+tagHover(platformCart, 'Carrito plataforma', 'Transporta las jabas lavadas desde N2 hacia la tolva de N3.');
+tagHover(floorScale, 'Balanza de piso', 'Pesa las jabas antes de dosificar. Su pantalla muestra el peso en kg.');
+tagHover(stationN3, 'Tolva y dosificador N3', 'Recibe la fruta y la dosifica con una sola boquilla. Es el punto de cuello de botella.');
+tagHover(rackN3, 'Estante de insumos', 'Guarda frascos vacíos e insumos cerca del dosificador.');
+tagHover(trayCart, 'Carrito de bandejas', 'Lleva las bandejas de frascos sin sellar hacia la selladora en N4.');
+tagHover(safetySign, 'Señalética de seguridad', 'Marca la zona achurada de precaución por congestión WIP. Uso de EPP obligatorio.');
+tagHover(bottleneckSign, 'Cuello de botella', 'La estación N3 limita el flujo: una sola boquilla con acumulación de WIP.');
+tagHover(oeeBoard, 'Panel OEE', 'Muestra la eficacia general de los equipos y la fórmula de cálculo.');
+
 function animate() {
     requestAnimationFrame(animate);
     const elapsed = clock.getElapsedTime();
@@ -1530,8 +1683,10 @@ function animate() {
     const alertPulse = 0.35 + Math.sin(elapsed * 2.6) * 0.25;
     mats.alertRust.emissiveIntensity = 0.5 + alertPulse;
     hazardOutlineMat.opacity = 0.3 + alertPulse * 0.5;
+    updateFlowIndicator(bottleneckSign, elapsed);
 
     tickLiveScreens(elapsed);
+    if (hoverActive && (hoverFrame++ % 3 === 0)) updateHover();
 
     if (isTransitioning) {
         camera.position.lerp(targetCamPos, 0.038);
