@@ -1,0 +1,98 @@
+body {
+    font-family: 'Inter', sans-serif;
+    margin: 0;
+    overflow: hidden;
+    background-color: #0b1120;
+    user-select: none;
+}
+
+#canvas-container {
+    width: 100vw;
+    height: 100vh;
+    display: block;
+}
+
+.glass-panel {
+    background: rgba(15, 23, 42, 0.84);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+@keyframes pulse-border {
+    0%, 100% { border-color: rgba(245, 158, 11, 0.95); box-shadow: 0 0 16px rgba(245, 158, 11, 0.3); }
+    50% { border-color: rgba(245, 158, 11, 0.25); box-shadow: none; }
+}
+
+.active-station {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: #f59e0b;
+    animation: pulse-border 2s infinite;
+}
+
+/* ====== TEMA CLARO ====== */
+body.light-theme {
+    background-color: #ECEAE4;
+    color: #1e293b;
+}
+body.light-theme .text-white,
+body.light-theme .text-slate-100,
+body.light-theme .text-slate-200 {
+    color: #1e293b !important;
+}
+body.light-theme .text-slate-300,
+body.light-theme .text-slate-400 {
+    color: #475569 !important;
+}
+body.light-theme .bg-slate-800 {
+    background-color: #f1f5f9 !important;
+}
+body.light-theme .border-slate-700,
+body.light-theme .border-slate-700\/80,
+body.light-theme .border-slate-800 {
+    border-color: #cbd5e1 !important;
+}
+body.light-theme .bg-amber-500\/20 {
+    background-color: rgba(217, 119, 6, 0.15) !important;
+}
+body.light-theme .text-amber-300 {
+    color: #b45309 !important;
+}
+body.light-theme .glass-panel {
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(0, 0, 0, 0.12);
+}
+body.light-theme h1,
+body.light-theme h2,
+body.light-theme #station-title {
+    color: #1e293b;
+}
+body.light-theme p,
+body.light-theme span,
+body.light-theme li span:last-child,
+body.light-theme #station-desc,
+body.light-theme #station-dims {
+    color: #475569;
+}
+body.light-theme .nav-btn {
+    color: #334155;
+}
+body.light-theme .nav-btn:hover {
+    background: rgba(0, 0, 0, 0.06);
+}
+body.light-theme .active-station {
+    background: rgba(245, 158, 11, 0.18);
+    color: #92400e;
+}
+body.light-theme .bg-slate-900\/80 {
+    background: rgba(241, 245, 249, 0.9);
+    border-color: rgba(0, 0, 0, 0.08);
+}
+body.light-theme #btn-theme {
+    background: #f1f5f9;
+    color: #334155;
+    border-color: #cbd5e1;
+}
+body.light-theme h1 span.text-amber-400 {
+    color: #d97706;
+}

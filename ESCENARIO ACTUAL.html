@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recorrido 3D de Lujo - Planta en U, Herramientas y Seguridad</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- Estilos propios -->
+    <link rel="stylesheet" href="css/escenario-actual.css">
+</head>
+<body class="light-theme text-slate-100">
+
+    <!-- Lienzo 3D -->
+    <div id="canvas-container"></div>
+
+    <!-- Cabecera Superior -->
+    <header class="fixed top-4 left-4 right-4 z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 pointer-events-none">
+        <div class="glass-panel px-5 py-3 rounded-2xl shadow-2xl pointer-events-auto">
+            <div class="flex items-center gap-3">
+                <h1 class="text-base md:text-lg font-bold tracking-tight text-white">
+                    Planta en "U" Invertida <span class="text-amber-400 font-normal">| Ingeniería & Seguridad 3D</span>
+                </h1>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">Vista técnica sin operarios • Nave 22m × 14m • Zona de congestión WIP y señalización</p>
+        </div>
+
+        <div class="glass-panel p-2 rounded-2xl shadow-2xl flex items-center gap-2 pointer-events-auto">
+            <a href="index.html" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition border border-slate-700">Volver al inicio</a>
+            <button id="btn-tour" onclick="toggleAutoTour()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs md:text-sm transition flex items-center gap-2 shadow-lg">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z"/></svg>
+                <span id="tour-text">Iniciar Recorrido en "U"</span>
+            </button>
+            <button onclick="goToStation('overview')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition border border-slate-700">
+                Vista General
+            </button>
+            <button id="btn-theme" onclick="toggleTheme()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition border border-slate-700 flex items-center gap-1.5" title="Cambiar tema claro/oscuro">
+                <span id="theme-label">Oscuro</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Panel Derecho: Ficha de Herramientas y Seguridad -->
+    <aside id="info-card" class="fixed top-24 right-4 w-80 md:w-96 glass-panel p-5 rounded-2xl shadow-2xl z-10 transition-all duration-300">
+        <div class="flex justify-between items-center border-b border-slate-700/80 pb-3 mb-3">
+            <span id="station-badge" class="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-bold uppercase tracking-wider">
+                Layout en "U"
+            </span>
+            <span id="station-dims" class="text-xs font-mono text-slate-400">22.0m × 14.0m</span>
+        </div>
+        <h2 id="station-title" class="text-lg font-bold text-white mb-2">Recorrido Perimetral y Seguridad</h2>
+        <p id="station-desc" class="text-xs md:text-sm text-slate-300 leading-relaxed mb-4">
+            Distribución en "U" invertida delimitada por franjas amarillas de 0.10m con flechas direccionales blancas, zona achurada de precaución WIP frente a N3, extintores en muro y portones inferiores con rampas.
+        </p>
+        <div class="bg-slate-900/80 rounded-xl p-3.5 border border-slate-800">
+            <h3 class="text-[11px] font-semibold uppercase tracking-wider text-amber-400 mb-2">Elementos, Herramientas y Seguridad</h3>
+            <ul id="station-metrics" class="space-y-1.5 text-xs text-slate-200">
+                <li class="flex items-start gap-2"><span class="text-amber-400 mt-0.5">-</span><span>Zona achurada amarilla/negra de congestión WIP</span></li>
+                <li class="flex items-start gap-2"><span class="text-emerald-400 mt-0.5">-</span><span>Transpaleta hidráulica, carrito plataforma y rack</span></li>
+                <li class="flex items-start gap-2"><span class="text-rose-400 mt-0.5">-</span><span>Extintores PQS en muros y señalética vial</span></li>
+            </ul>
+        </div>
+    </aside>
+
+    <!-- Barra Inferior: Navegación por Estaciones y Zonas -->
+    <nav class="fixed bottom-4 left-4 right-4 z-10 flex justify-center pointer-events-none">
+        <div class="glass-panel p-2 rounded-2xl shadow-2xl flex flex-wrap justify-center gap-1.5 md:gap-2 pointer-events-auto max-w-5xl">
+            <button onclick="goToStation('overview')" id="nav-overview" class="nav-btn active-station px-3 py-2 rounded-xl border border-transparent hover:bg-slate-800/80 text-xs font-medium transition">
+                0. Nave Completa
+            </button>
+            <button onclick="goToStation('n1')" id="nav-n1" class="nav-btn px-3 py-2 rounded-xl border border-transparent hover:bg-slate-800/80 text-xs font-medium transition">
+                1. N1 & Transpaleta
+            </button>
+            <button onclick="goToStation('n2')" id="nav-n2" class="nav-btn px-3 py-2 rounded-xl border border-transparent hover:bg-slate-800/80 text-xs font-medium transition">
+                2. N2: Túnel & Carrito
+            </button>
+            <button onclick="goToStation('n3')" id="nav-n3" class="nav-btn px-3 py-2 rounded-xl border border-transparent hover:bg-slate-800/80 text-xs font-medium transition">
+                3. N3: Zona Seguridad & Cuello Botella
+            </button>
+            <button onclick="goToStation('n4')" id="nav-n4" class="nav-btn px-3 py-2 rounded-xl border border-transparent hover:bg-slate-800/80 text-xs font-medium transition">
+                4. N4: Sellado & Despacho
+            </button>
+        </div>
+    </nav>
+
+    <div class="hidden lg:block fixed bottom-4 left-4 z-10 glass-panel px-3 py-2 rounded-xl text-[11px] text-slate-400">
+        <b>Clic Izq:</b> Orbitar • <b>Clic Der:</b> Desplazar • <b>Rueda:</b> Zoom Lujo
+    </div>
+
+    <!-- Librerías 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Lógica de la escena -->
+    <script src="js/escenario-actual.js"></script>
+</body>
+</html>
